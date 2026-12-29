@@ -1,0 +1,17 @@
+/build*/
+/cmake-build-*/
+/out/
+/.vs/
+/.vscode/
+/.idea/
+*.exe
+*.dll
+*.obj
+*.user
+*.pdb
+*.mp4
+*.mkv
+*.wav
+__pycache__/
+CMakeUserPresets.json
+
