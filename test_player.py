@@ -18,7 +18,9 @@ class PlayerTests(unittest.TestCase):
         cls.root = Path(temp.name)
         color = ["-f", "lavfi", "-i", "testsrc2=size=160x90:rate=20:duration=1.2"]
         silence = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1.2"]
-        for name, sources in [("both", color + silence), ("video", color), ("audio", silence)]:
+        delayed = color + ["-itsoffset", "0.9"] + silence
+        for name, sources in [("both", color + silence), ("video", color),
+                              ("audio", silence), ("delayed", delayed)]:
             subprocess.run([FFMPEG, "-nostdin", "-loglevel", "error", *sources,
                             "-c:v", "ffv1", "-c:a", "pcm_s16le", str(cls.root / (name + ".mkv"))],
                            check=True, timeout=15)
@@ -49,6 +51,14 @@ class PlayerTests(unittest.TestCase):
         s = self.play("audio")
         self.assertEqual(s["shown"], 0)
         self.assertTrue(57500 <= s["samples"] <= 57700, s)
+
+    def test_delayed_audio_track(self):
+        # 900 ms 等于 18 帧，超过 12 帧缓存。音轨应在 2.1 秒附近结束，
+        # 不能在首次解码到它时立即起播，也不应补入已播放的前导静音。
+        s = self.play("delayed")
+        self.assertEqual((s["decoded"], s["shown"]), (24, 24))
+        self.assertTrue(57500 <= s["samples"] <= 57700, s)
+        self.assertGreaterEqual(s["elapsed_ms"], 1800)
 
     def test_pause_resume_and_seek(self):
         s = self.play("both", "--exercise-controls")

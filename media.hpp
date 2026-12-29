@@ -42,6 +42,7 @@ class Playback {
     std::condition_variable room;
     std::deque<Picture> frames;
     double audio_end = 0;
+    bool audio_started = false; // 仅由主线程控制
     bool finished = false;
     std::exception_ptr failure;
 

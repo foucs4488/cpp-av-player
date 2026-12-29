@@ -75,7 +75,8 @@ void Playback::stop() {
 }
 
 void Playback::pause(bool paused) {
-    if (device) SDL_PauseAudioDevice(device, paused ? 1 : 0);
+    // 首个音频块到达它的播放时间前，让设备保持暂停。
+    if (device && (paused || audio_started)) SDL_PauseAudioDevice(device, paused ? 1 : 0);
 }
 
 void Playback::start(double time, bool paused) {
@@ -91,6 +92,7 @@ void Playback::start(double time, bool paused) {
         if (audio) avcodec_flush_buffers(audio.get());
     }
     audio_end = time;
+    audio_started = false;
     stopping = false;
     finished = false;
     failure = nullptr;
@@ -111,7 +113,16 @@ double Playback::clock(double fallback) {
     std::lock_guard<std::mutex> lock(guard);
     // 音频队尾时间减去尚在 SDL 队列中的采样时长。无音轨或队列为空时用稳态时钟。
     const auto queued = device ? SDL_GetQueuedAudioSize(device) : 0;
-    return queued ? audio_end - double(queued) / (rate * bytes_per_sample) : fallback;
+    if (!queued) return fallback;
+    const double head = audio_end - double(queued) / (rate * bytes_per_sample);
+    if (!audio_started) {
+        // 音轨可能晚于画面开始。等待期间仍按主线程时钟取视频帧，
+        // 不阻塞解码器，也不重复补入视频已播放时段的静音。
+        if (fallback < head) return fallback;
+        audio_started = true;
+        SDL_PauseAudioDevice(device, 0);
+    }
+    return head;
 }
 
 bool Playback::next(double now, Picture& out) {
